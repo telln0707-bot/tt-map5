@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#7f7467">
+<title>TTマップ</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f0eb,#1b1916);--panel:light-dark(#fbfaf7,#25221f);--ink:light-dark(#2e2a25,#f0ebe4);--sub:light-dark(#776e64,#b3aaa0);--line:light-dark(#e2dcd3,#3a3530);--accent:#7f7467;--accent2:#c9a768}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--accent);color:#fff}
+header h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.02em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:#fff;color:var(--accent);border:0;border-radius:999px;padding:10px 16px;font-weight:800;min-height:44px;white-space:nowrap}
+header button.ghost{background:transparent;color:#fff;border:2px solid #fff}
+header button.on{background:var(--accent2);color:#2e2a25}
+#viewBar{display:none;padding:8px 12px;background:#e3d8c6;color:#2e2a25;font-size:14px;gap:10px;align-items:center;flex-wrap:wrap}
+#viewBar b{flex:1 1 100%}
+#viewBar button{flex:1;border:0;border-radius:999px;padding:8px 12px;font-size:14px;background:#4a443d;color:#fff;font-weight:800;min-height:40px}
+body.view #viewBar{display:flex}
+body.view .owner{display:none!important}
+
+main{flex:1;display:grid;grid-template-columns:360px 1fr;grid-template-rows:minmax(0,1fr);min-height:0}
+#map{height:100%;background:#e9e2d8}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tools{padding:12px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.tools input,.tools select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.row{display:flex;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.chip{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:14px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--line);cursor:pointer}
+#list li:hover{background:var(--bg)}
+.dot{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}
+.nm{font-weight:800}
+.meta{font-size:13px;color:var(--sub)}
+.stars{color:#b8923f;font-size:14px;letter-spacing:1px;white-space:nowrap}
+.empty{padding:24px;color:var(--sub);text-align:center}
+.foot{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--sub);align-items:center}
+.foot button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px}
+
+.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:14px;font-family:"M PLUS Rounded 1c",sans-serif}
+.pin.want{opacity:.75;border-style:dashed}
+.clu{width:44px;height:44px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 5px rgba(127,116,103,.3),0 2px 6px rgba(0,0,0,.3);display:grid;place-items:center;color:#fff;font-weight:800;font-size:16px;font-family:"M PLUS Rounded 1c",sans-serif}
+.clu.big{width:52px;height:52px;font-size:17px}
+.leaflet-popup-content{font-family:"M PLUS Rounded 1c",sans-serif;margin:12px 14px}
+.pop b{font-size:16px;line-height:1.3;display:block}.pop p{margin:3px 0;font-size:14px}
+.pop .pl{color:#776e64}.pop .st{color:#b8923f;font-weight:800}
+.pop .last{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.pop .more{display:none;border-top:1px solid #e2dcd3;margin-top:6px;padding-top:4px}.pop.open .more{display:block;max-height:min(120px,22vh);overflow-y:auto}.pop.open .last{display:none}
+.pop .gmap{display:block;text-align:center;margin-top:6px;padding:7px 10px;border-radius:8px;background:#7f7467;color:#fff!important;font-weight:800;font-size:14px;text-decoration:none}
+.pop .pbtn{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pop button{border:1px solid #ddd;background:#fff;border-radius:8px;padding:6px 10px;font-size:14px;color:#2e2a25;min-height:36px}.pop .more button{margin-top:4px}
+#hint{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:800;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3);white-space:nowrap}
+#noTiles{display:none;position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);z-index:950;background:var(--panel);border:2px solid var(--accent);border-radius:14px;padding:14px 16px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.leaflet-control-layers{font-family:"M PLUS Rounded 1c",sans-serif;font-size:14px}
+#locate{position:absolute;right:12px;bottom:24px;z-index:900;width:48px;height:48px;border-radius:50%;border:0;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:22px;color:var(--accent)}
+
+dialog{border:0;border-radius:18px;padding:0;width:min(440px,94vw);background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(30,15,5,.45)}
+dialog form,.dbody{padding:20px;display:grid;gap:12px}
+dialog h2{margin:0;font-size:20px}
+dialog p{margin:0;font-size:14px;color:var(--sub)}
+dialog label{display:grid;gap:4px;font-size:14px;color:var(--sub)}
+dialog input,dialog select,dialog textarea{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+#shareUrl{font-size:13px;word-break:break-all;height:5.5em;resize:none}
+.fld{display:grid;gap:6px;font-size:14px;color:var(--sub)}
+.addr{display:flex;gap:6px}.addr input{flex:1}
+.addr button,.locrow button{flex:none;border:1px solid var(--accent);color:var(--accent);background:var(--bg);border-radius:10px;padding:0 14px;min-height:44px;font-weight:800}
+.zipr input{flex:0 0 9.5em}.zipr span{align-self:center;font-size:12px}
+#cands,#zipCands{display:grid;gap:4px}#cands:empty,#zipCands:empty{display:none}
+#zipCands button{text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink)}
+#cands button{text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink)}
+#cands p{margin:0}
+.locrow{display:flex;align-items:center;gap:8px}.locrow span{flex:1;font-size:13px}.locrow span.ok{color:#1f9e6b;font-weight:800}
+.rate{display:flex;gap:4px}
+.rate button{border:0;background:none;font-size:30px;color:var(--line);padding:0 2px;min-width:40px;min-height:44px}
+.rate button.on{color:#c39a4f}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg label{flex:1;display:block;text-align:center;padding:10px;cursor:pointer;color:var(--ink)}
+.seg input{position:absolute;opacity:0}
+.seg label:has(input:checked){background:var(--accent);color:#fff;font-weight:800}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.acts button{border-radius:10px;padding:10px 18px;min-height:44px;border:1px solid var(--line);background:var(--bg)}
+.acts .pri{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:800}
+.acts .del{margin-right:auto;color:#c0392b}
+.vadd{display:grid;gap:8px}.vadd .row select{flex:1}
+#vFoods{display:grid;gap:6px}
+.vfrow{display:flex;gap:6px}.vfrow input{flex:1}
+.vfrow button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-width:44px;color:var(--sub)}
+[hidden]{display:none!important}
+.subbtn{display:block;text-align:center;border:1px dashed var(--accent);color:var(--accent);background:var(--bg);border-radius:10px;padding:10px;min-height:44px;font-weight:800;font-size:15px;cursor:pointer}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}.thumbs:empty{display:none}
+.th{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--line);flex:none;padding:0;border:0}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .x{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:0;font-size:14px;line-height:24px;padding:0}
+#photoDlg{width:min(720px,96vw)}#photoBig{width:100%;max-height:75vh;object-fit:contain;border-radius:10px;background:#000}
+#vAdd{background:var(--accent);color:#fff;border:0;border-radius:10px;min-height:44px;font-weight:800}
+#vList{list-style:none;margin:0;padding:0;max-height:40vh;overflow-y:auto;border-top:1px solid var(--line)}
+#vList li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+#vList .thumbs{flex-basis:100%;padding-left:6.5em}#vList .th{width:52px;height:52px}
+#vList .ym{flex:none;font-size:13px;color:var(--sub);width:6.5em}#vList .fd{flex:1;font-weight:800;overflow-wrap:anywhere}
+#vList .vb{flex:none;border:0;background:none;color:var(--sub);font-size:14px;min-width:44px;min-height:44px}
+#vList .vb.arm{color:#c0392b;font-weight:800}
+#vList .none{color:var(--sub);font-size:14px;padding:12px 0}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2000;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:800;display:none}
+
+@media(max-width:760px){
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,38fr) minmax(0,62fr)}
+  .tools{padding:8px 10px;gap:6px}
+  .tools input,.tools select{padding:8px 10px}
+  #list li{padding:9px 12px}
+  #locate{bottom:14px;width:44px;height:44px}
+  aside{order:2;border-right:0;border-top:1px solid var(--line)}
+  header{padding:8px 10px}
+  header h1{font-size:17px}
+  header button{padding:8px 12px;font-size:14px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">TTマップ</h1>
+  <button id="shareBtn" class="ghost owner" type="button">共有</button>
+  <button id="addBtn" class="owner" type="button">＋ 追加</button>
+</header>
+<div id="viewBar">
+  <b id="viewText">閲覧専用のマップです</b>
+  <button id="importBtn" type="button">自分のマップに取り込む</button>
+  <button id="myBtn" type="button">自分のマップへ</button>
+</div>
+<main>
+  <aside>
+    <div class="tools">
+      <input id="q" type="search" placeholder="店名・住所・メモで検索">
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <select id="status" aria-label="状態">
+          <option value="all">すべて</option>
+          <option value="went">行った</option>
+          <option value="want">行きたい</option>
+        </select>
+        <select id="sort" aria-label="並び順">
+          <option value="rate">評価が高い順</option>
+          <option value="new">新しい順</option>
+          <option value="name">名前順</option>
+        </select>
+      </div>
+    </div>
+    <ul id="list"></ul>
+    <div class="foot">
+      <span id="count"></span>
+      <span style="flex:1"></span>
+      <button id="exp" class="owner" type="button">バックアップ</button>
+      <button id="imp" class="owner" type="button">読み込み</button>
+      <input id="impFile" type="file" accept=".json,application/json" hidden>
+    </div>
+  </aside>
+  <div style="position:relative">
+    <div id="map"></div>
+    <div id="noTiles"><b>地図の画像を読み込めません</b><br>このファイルは、ChromeやEdgeなどのブラウザで開くと本物の地図が表示されます。Claudeの画面の中では表示されません。</div>
+    <div id="hint">お店の場所をタップしてね</div>
+    <button id="locate" type="button" title="現在地へ" aria-label="現在地へ">◎</button>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form id="f" method="dialog">
+    <h2 id="dlgTitle">お店を追加</h2>
+    <label>店名<input id="fName" required maxlength="60" placeholder="例：麺処 さくら"></label>
+    <div class="fld">郵便番号
+      <div class="addr zipr"><input id="fZip" inputmode="numeric" autocomplete="postal-code" maxlength="8" placeholder="例：160-0023" aria-label="郵便番号"><span id="zipMsg">7桁入れると住所が自動で入ります</span></div>
+      <div id="zipCands"></div>
+    </div>
+    <div class="fld">住所
+      <div class="addr"><input id="fAddr" maxlength="120" placeholder="例：東京都新宿区西新宿2-8-1" aria-label="住所"><button type="button" id="fSearch">検索</button></div>
+      <div id="cands"></div>
+      <div class="locrow"><span id="fLoc"></span><button type="button" id="fPick">地図で選ぶ</button></div>
+    </div>
+    <label>ジャンル<select id="fGenre"></select></label>
+    <div class="seg">
+      <label><input type="radio" name="st" value="went" checked>行った</label>
+      <label><input type="radio" name="st" value="want">行きたい</label>
+    </div>
+    <label>評価<div class="rate" id="rate"></div></label>
+    <label>価格帯<select id="fPrice"></select></label>
+    <label>おすすめメニュー<input id="fDish" maxlength="80" placeholder="例：特製醤油らーめん"></label>
+    <label>メモ<textarea id="fMemo" rows="3" maxlength="400" placeholder="雰囲気、混み具合など"></textarea></label>
+    <div class="acts">
+      <button type="button" class="del" id="fDel">削除</button>
+      <button type="button" id="fCancel">キャンセル</button>
+      <button type="submit" class="pri">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="shareDlg">
+  <div class="dbody">
+    <h2>友達に共有</h2>
+    <p>今のお店リストを詰め込んだリンクを作ります。友達はブラウザで開くだけで見られます（閲覧専用）。お店を追加したら、リンクを作り直して送ってください。</p>
+    <label>あなたの名前（表示用・空欄でもOK）<input id="shareName" maxlength="20" placeholder="例：たろう"></label>
+    <label><span><input type="checkbox" id="shareMemo" checked> メモと食べた記録も共有する</span></label>
+    <label><span><input type="checkbox" id="shareWant" checked> 「行きたい」のお店も共有する</span></label>
+    <textarea id="shareUrl" readonly aria-label="共有リンク"></textarea>
+    <p id="shareInfo"></p>
+    <div class="acts">
+      <button type="button" id="shareClose">閉じる</button>
+      <button type="button" id="shareCopy">コピー</button>
+      <button type="button" id="shareSend" class="pri">送る</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="visitDlg">
+  <div class="dbody">
+    <h2 id="vTitle">食べた記録</h2>
+    <div class="vadd">
+      <div class="row"><select id="vYear" aria-label="年"></select><select id="vMonth" aria-label="月"></select></div>
+      <div id="vFoods"></div>
+      <button type="button" id="vMore" class="subbtn">＋ 料理の行を増やす</button>
+      <div id="vThumbs" class="thumbs"></div>
+      <label class="subbtn photoBtn">写真を追加<input type="file" id="vFile" accept="image/*" multiple hidden></label>
+      <button type="button" id="vAdd">記録する</button>
+      <button type="button" id="vCancelEdit" class="subbtn" hidden>編集をやめる</button>
+    </div>
+    <ul id="vList"></ul>
+    <div class="acts"><button type="button" id="vClose">閉じる</button></div>
+  </div>
+</dialog>
+
+<dialog id="restoreDlg">
+  <div class="dbody">
+    <h2>バックアップの読み込み</h2>
+    <p id="rsInfo"></p>
+    <div class="acts" style="flex-direction:column;align-items:stretch">
+      <button type="button" id="rsMerge" class="pri">合体する（おすすめ）</button>
+      <button type="button" id="rsReplace">まるごと入れ替える</button>
+      <button type="button" id="rsCancel">やめる</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="photoDlg">
+  <div class="dbody"><img id="photoBig" alt="料理の写真"><div class="acts"><button type="button" id="photoClose">閉じる</button></div></div>
+</dialog>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script>
+{
+const GENRES=[
+  {k:"soba",n:"そば",c:"#6d5a3a",s:"そ"},
+  {k:"udon",n:"うどん",c:"#c9a227",s:"う"},
+  {k:"unagi",n:"うなぎ",c:"#5b3a1e",s:"鰻"},
+  {k:"washoku",n:"和食",c:"#2f5fa8",s:"和"},
+  {k:"teishoku",n:"定食",c:"#3f8f8a",s:"定"},
+  {k:"sushi",n:"寿司",c:"#1f78c8",s:"鮨"},
+  {k:"french",n:"フレンチ",c:"#3949ab",s:"仏"},
+  {k:"italian",n:"イタリアン",c:"#2e9d4f",s:"伊"},
+  {k:"chinese",n:"中華",c:"#d32f4a",s:"中"},
+  {k:"ramen",n:"ラーメン",c:"#e8542f",s:"ラ"},
+  {k:"curry",n:"カレー",c:"#d98a1f",s:"カ"},
+  {k:"yakitori",n:"焼き鳥",c:"#b5651d",s:"鳥"},
+  {k:"yakiniku",n:"焼肉",c:"#b8322a",s:"肉"},
+  {k:"teppan",n:"鉄板焼き",c:"#7a4b3a",s:"鉄"},
+  {k:"tonkatsu",n:"とんかつ",c:"#c77d2e",s:"豚"},
+  {k:"steak",n:"ステーキ",c:"#8e2424",s:"ス"},
+  {k:"hamburg",n:"ハンバーグ",c:"#a0522d",s:"ハ"},
+  {k:"burger",n:"ハンバーガー",c:"#e07b00",s:"バ"},
+  {k:"fastfood",n:"ファストフード",c:"#e53935",s:"F"},
+  {k:"western",n:"洋食",c:"#1f9e6b",s:"洋"},
+  {k:"izakaya",n:"飲み屋",c:"#8a4bd6",s:"酒"},
+  {k:"bar",n:"Bar",c:"#4a2c6e",s:"B"},
+  {k:"hotel",n:"ホテル",c:"#37474f",s:"H"},
+  {k:"asian",n:"アジア",c:"#c2185b",s:"亜"},
+  {k:"cafe",n:"カフェ",c:"#8d6e63",s:"茶"},
+  {k:"sweets",n:"スイーツ",c:"#ec6f9d",s:"甘"},
+  {k:"wagashi",n:"和菓子",c:"#7cb342",s:"菓"},
+  {k:"bakery",n:"パン屋",c:"#d4a056",s:"パ"},
+  {k:"other",n:"その他",c:"#6b6b6b",s:"他"}
+];
+/* 前の版のジャンル（共有リンクv1の並び順） */
+const OLDGK=["ramen","sushi","yakiniku","izakaya","cafe","western","chinese","other"];
+const PRICES=["〜1,000円","1,000〜3,000円","3,000〜6,000円","6,000円〜"];
+const G=Object.fromEntries(GENRES.map(g=>[g.k,g]));
+const KEY="oishii-map-v1",NAMEKEY="oishii-map-name";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const toast=(m,ms=2200)=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",ms)};
+
+const SAMPLE=[
+  {id:"s1",name:"麺処 あおぞら（サンプル）",genre:"ramen",status:"went",rate:5,price:PRICES[0],dish:"煮干し醤油",memo:"昼は行列。開店直後がねらい目",lat:35.6938,lng:139.7034,t:1},
+  {id:"s2",name:"鮨 こはる（サンプル）",genre:"sushi",status:"want",rate:0,price:PRICES[3],dish:"おまかせ",memo:"記念日に行きたい",lat:35.6717,lng:139.7650,t:2},
+  {id:"s3",name:"喫茶 ひだまり（サンプル）",genre:"cafe",status:"went",rate:4,price:PRICES[1],dish:"固めプリン",memo:"静かで作業向き",lat:35.6620,lng:139.6980,t:3},
+  {id:"s4",name:"炭火焼肉 まる（サンプル）",genre:"yakiniku",status:"went",rate:4,price:PRICES[2],dish:"厚切りタン",memo:"",lat:35.7101,lng:139.7740,t:4}
+];
+
+let myShops;
+try{myShops=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(myShops))myShops=SAMPLE.slice();
+const migrate=list=>list.forEach(s=>{if(Array.isArray(s.visits))s.visits=s.visits.map(v=>v.foods?{ym:v.ym,foods:v.foods,photos:Array.isArray(v.photos)?v.photos:[]}:{ym:v.ym,foods:[v.food].filter(Boolean),photos:[]})});
+myShops.forEach(s=>{if(!G[s.genre])s.genre="other"});
+migrate(myShops);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(myShops))}catch(e){toast("保存できませんでした（容量がいっぱいかもしれません）",4000)}};
+
+/* ---------- 写真の保存場所（IndexedDB） ---------- */
+const PDB=(()=>{
+  let p;
+  const open=()=>p||(p=new Promise((ok,ng)=>{const r=indexedDB.open("tt-map-photos",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos");r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}));
+  const tx=async(mode,fn)=>{const db=await open();return new Promise((ok,ng)=>{const t=db.transaction("photos",mode),req=fn(t.objectStore("photos"));t.oncomplete=()=>ok(req?.result);t.onerror=()=>ng(t.error);t.onabort=()=>ng(t.error)})};
+  return{put:(k,v)=>tx("readwrite",st=>st.put(v,k)),get:k=>tx("readonly",st=>st.get(k)),del:k=>tx("readwrite",st=>st.delete(k))};
+})();
+try{navigator.storage?.persist?.()}catch(e){}
+const urlCache={};
+async function photoUrl(id){if(urlCache[id])return urlCache[id];try{const b=await PDB.get(id);if(b)return urlCache[id]=URL.createObjectURL(b)}catch(e){}return ""}
+const delPhotos=ids=>ids.forEach(id=>{PDB.del(id).catch(()=>{});if(urlCache[id]){URL.revokeObjectURL(urlCache[id]);delete urlCache[id]}});
+async function shrink(file,max=1280){
+  let src;
+  try{src=await createImageBitmap(file,{imageOrientation:"from-image"})}
+  catch(e){src=await new Promise((ok,ng)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ng;im.src=URL.createObjectURL(file)})}
+  const w=src.width,h=src.height,k=Math.min(1,max/Math.max(w,h));
+  const c=document.createElement("canvas");c.width=Math.round(w*k);c.height=Math.round(h*k);
+  c.getContext("2d").drawImage(src,0,0,c.width,c.height);
+  return new Promise(ok=>c.toBlob(ok,"image/jpeg",.8));
+}
+
+let viewMode=false,viewShops=[],viewName="";
+const shops=()=>viewMode?viewShops:myShops;
+
+/* ---------- 共有リンクの作成と読み取り ---------- */
+const GK=GENRES.map(g=>g.k);
+const b64u=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
+const unb64u=str=>{const s=atob(str.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(s,c=>c.charCodeAt(0))};
+const canZip=typeof CompressionStream!=="undefined"&&typeof DecompressionStream!=="undefined";
+async function pipe(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
+
+async function encodeShare(list,name,withMemo){
+  const rows=list.map(s=>[s.name,G[s.genre]?s.genre:"other",s.status==="want"?1:0,s.rate|0,Math.max(0,PRICES.indexOf(s.price)),s.dish||"",withMemo?(s.memo||""):"",+s.lat.toFixed(5),+s.lng.toFixed(5),s.addr||"",s.zip||"",withMemo?(s.visits||[]).map(v=>[v.ym,v.foods||[]]):[]]);
+  const raw=new TextEncoder().encode(JSON.stringify({v:2,n:name,s:rows}));
+  return canZip?"z"+b64u(await pipe(raw,new CompressionStream("deflate-raw"))):"j"+b64u(raw);
+}
+async function decodeShare(code){
+  const kind=code[0],bytes=unb64u(code.slice(1));
+  const raw=kind==="z"?await pipe(bytes,new DecompressionStream("deflate-raw")):bytes;
+  const d=JSON.parse(new TextDecoder().decode(raw));
+  return {name:String(d.n||"").slice(0,20),shops:(d.s||[]).filter(r=>Array.isArray(r)&&r[0]&&isFinite(r[7])&&isFinite(r[8])).map((r,i)=>({
+    id:"v"+i,name:String(r[0]).slice(0,60),genre:d.v===1?(OLDGK[r[1]]||"other"):(G[r[1]]?r[1]:"other"),status:r[2]?"want":"went",rate:Math.min(5,Math.max(0,r[3]|0)),
+    price:PRICES[r[4]]||PRICES[1],dish:String(r[5]||"").slice(0,80),memo:String(r[6]||"").slice(0,400),lat:+r[7],lng:+r[8],addr:String(r[9]||"").slice(0,120),zip:String(r[10]||"").replace(/[^0-9-]/g,"").slice(0,8),
+    visits:(Array.isArray(r[11])?r[11]:[]).filter(v=>Array.isArray(v)&&/^\d{4}-\d{2}$/.test(v[0])).slice(0,300).map(v=>({ym:v[0],foods:(Array.isArray(v[1])?v[1]:[v[1]]).filter(Boolean).slice(0,30).map(f=>String(f).slice(0,80)),photos:[]})),t:i}))};
+}
+const baseUrl=()=>location.href.split("#")[0];
+
+/* ---------- 地図 ---------- */
+const map=L.map("map").setView([35.685,139.74],13);
+const GSI='<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
+const BASES={
+  "地図（日本語）":L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxNativeZoom:18,maxZoom:20,minZoom:5,attribution:GSI}),
+  "シンプル地図":L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:20,subdomains:"abcd",
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}),
+  "航空写真":L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",{maxNativeZoom:18,maxZoom:20,minZoom:5,attribution:GSI})
+};
+let baseName="地図（日本語）";
+try{const b=localStorage.getItem("tt-map-base");if(BASES[b])baseName=b}catch(e){}
+BASES[baseName].addTo(map);
+L.control.layers(BASES,null,{position:"topright"}).addTo(map);
+map.on("baselayerchange",e=>{try{localStorage.setItem("tt-map-base",e.name)}catch(err){}});
+/* 地図画像が読み込めないときの案内 */
+let tileOk=0,tileNg=0;
+Object.values(BASES).forEach(l=>{l.on("tileload",()=>{tileOk++;$("noTiles").style.display="none"});l.on("tileerror",()=>{tileNg++})});
+setTimeout(()=>{if(!tileOk&&tileNg)$("noTiles").style.display="block"},4000);
+/* 近くのお店は数字の丸にまとめる（押すとズームして広がる） */
+const layer=(L.markerClusterGroup?L.markerClusterGroup({
+  showCoverageOnHover:false,maxClusterRadius:55,disableClusteringAtZoom:17,spiderfyOnMaxZoom:true,
+  iconCreateFunction:c=>{const n=c.getChildCount(),big=n>=10;return L.divIcon({className:"",iconSize:big?[52,52]:[44,44],html:`<div class="clu${big?" big":""}">${n}</div>`})}
+}):L.layerGroup()).addTo(map);
+function showShop(id){
+  const m=markers[id],s=shops().find(x=>x.id===id);if(!m||!s)return;
+  map.flyTo([s.lat,s.lng],Math.max(map.getZoom(),17),{duration:.6});
+  setTimeout(()=>{if(m._map)m.openPopup();else if(layer.zoomToShowLayer)layer.zoomToShowLayer(m,()=>m.openPopup())},750);
+}
+let markers={};
+
+const icon=s=>{const g=G[s.genre]||G.other;return L.divIcon({className:"",iconSize:[34,34],iconAnchor:[17,34],popupAnchor:[0,-30],
+  html:`<div class="pin ${s.status==="want"?"want":""}" style="background:${g.c}"><span>${g.s}</span></div>`})};
+const stars=n=>n?"★".repeat(n)+"☆".repeat(5-n):"未評価";
+
+let fGenre="all";
+function drawChips(){
+  const used=new Set(shops().map(s=>s.genre));
+  if(fGenre!=="all"&&!used.has(fGenre))fGenre="all";
+  $("chips").innerHTML=[{k:"all",n:"すべて"},...GENRES.filter(g=>used.has(g.k))].map(g=>`<button type="button" class="chip${g.k===fGenre?" on":""}" data-g="${g.k}">${esc(g.n)}</button>`).join("");
+}
+$("fGenre").innerHTML=GENRES.map(g=>`<option value="${g.k}">${g.n}</option>`).join("");
+$("fPrice").innerHTML=PRICES.map(p=>`<option>${p}</option>`).join("");
+
+function visible(){
+  const q=$("q").value.trim().toLowerCase(),st=$("status").value,so=$("sort").value;
+  const v=shops().filter(s=>(fGenre==="all"||s.genre===fGenre)&&(st==="all"||s.status===st)&&(!q||(s.name+s.memo+s.dish+(s.addr||"")+(s.zip||"")+(s.visits||[]).map(v=>(v.foods||[]).join(" ")).join(" ")).toLowerCase().includes(q)));
+  v.sort(so==="rate"?(a,b)=>b.rate-a.rate:so==="new"?(a,b)=>b.t-a.t:(a,b)=>a.name.localeCompare(b.name,"ja"));
+  return v;
+}
+const ymText=ym=>{const[y,m]=String(ym).split("-");return `${y}年${+m}月`};
+function visitsHtml(s){
+  const vs=s.visits||[];if(!vs.length)return"";
+  return `<p style="margin-top:8px"><b style="font-size:14px">食べた記録（${vs.length}回）</b></p>`+vs.slice(0,3).map(v=>`<p>${ymText(v.ym)}：${esc((v.foods||[]).join("、"))}${v.photos?.length?`（写真${v.photos.length}枚）`:""}</p>`).join("")+(vs.length>3?`<p>ほか${vs.length-3}件</p>`:"");
+}
+function popup(s){
+  const g=G[s.genre]||G.other,id=esc(s.id);
+  const head=`<b>${esc(s.name)}</b><p class="pl">${g.n}${s.status==="want"?"・行きたい":""}</p>`;
+  const more=`<div class="more"><p>${s.rate?`<span class="st">${stars(s.rate)}</span>`:"未評価"}・${esc(s.price)}</p>${s.addr||s.zip?`<p>${s.zip?"〒"+esc(s.zip)+" ":""}${esc(s.addr)}</p>`:""}${s.dish?`<p>おすすめ：${esc(s.dish)}</p>`:""}${s.memo?`<p>${esc(s.memo)}</p>`:""}
+    ${visitsHtml(s)}
+    ${viewMode?"":`<button type="button" data-move="${id}">ピンを動かす</button>`}</div>`;
+  const gq=encodeURIComponent(s.addr?s.name.replace(/（サンプル）/,"")+" "+s.addr:s.lat+","+s.lng);
+  return `<div class="pop">${head}<a class="gmap" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener">Googleマップで開く</a>${more}<div class="pbtn"><button type="button" data-more="${id}">詳しく</button>${viewMode?"":`<button type="button" data-visit="${id}">食べた記録</button><button type="button" data-edit="${id}">編集</button>`}</div></div>`;
+}
+function render(){
+  drawChips();
+  const v=visible();
+  layer.clearLayers();markers={};
+  v.forEach(s=>{markers[s.id]=L.marker([s.lat,s.lng],{icon:icon(s)}).bindPopup(popup(s),{minWidth:250,maxWidth:280,autoPanPadding:[10,10]}).addTo(layer)});
+  $("list").innerHTML=v.length?v.map(s=>{const g=G[s.genre]||G.other;return `<li data-id="${esc(s.id)}">
+    <div class="dot" style="background:${g.c}">${g.s}</div>
+    <div><div class="nm">${esc(s.name)}</div><div class="meta">${g.n}・${esc(s.price)}${s.status==="want"?"・行きたい":""}${s.visits?.length?`・${s.visits.length}回`:""}</div></div>
+    <div class="stars">${s.rate?"★"+s.rate:""}</div></li>`}).join(""):`<li class="empty" style="display:block">${viewMode?"表示できるお店がありません":"お店がありません。<br>「＋ 追加」で住所を入れるか、地図をタップして登録しよう"}</li>`;
+  $("count").textContent=`${v.length} / ${shops().length} 件`;
+}
+const fit=()=>{map.invalidateSize();const s=shops();if(s.length)map.fitBounds(L.latLngBounds(s.map(x=>[x.lat,x.lng])).pad(.2),{maxZoom:15})};
+
+/* ---------- 追加・編集 ---------- */
+let picking=false,editing=null,pickLL=null,rate=0,formLL=null,formLabel="";
+const setPick=on=>{picking=on;$("addBtn").classList.toggle("on",on);$("addBtn").textContent=on?"やめる":"＋ 追加";$("hint").style.display=on?"block":"none";map.getContainer().style.cursor=on?"crosshair":""};
+$("addBtn").onclick=()=>{if(picking){setPick(false);$("dlg").showModal();return}pickLL=null;openForm(null);setTimeout(()=>$("fAddr").focus(),50)};
+map.on("click",e=>{
+  if(viewMode)return;
+  if(picking){setPick(false);formLL={lat:e.latlng.lat,lng:e.latlng.lng};formLabel="地図で選んだ場所";updLoc();$("dlg").showModal();return}
+  const ll=e.latlng;
+  const box=document.createElement("div");box.className="pop";
+  box.innerHTML='<b>この場所にお店を登録しますか？</b><br><button type="button" class="addHere" style="background:#7f7467;color:#fff;border-color:#7f7467;font-weight:800">ここに登録する</button>';
+  box.querySelector(".addHere").onclick=()=>{map.closePopup();pickLL=ll;openForm(null)};
+  L.popup().setLatLng(ll).setContent(box).openOn(map);
+});
+function updLoc(){
+  $("fLoc").textContent=formLL?"場所："+(formLabel||"設定済み"):"場所：未設定（住所を検索するか、地図で選んでください）";
+  $("fLoc").classList.toggle("ok",!!formLL);
+}
+$("fPick").onclick=()=>{$("dlg").close();map.closePopup();setPick(true)};
+
+/* 郵便番号 → 住所（zipcloud） */
+const zipDigits=v=>v.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^0-9]/g,"");
+const fmtZip=d=>d.length===7?d.slice(0,3)+"-"+d.slice(3):d;
+function zipLookup(d){
+  return new Promise((ok,ng)=>{
+    const cb="zipcb"+Date.now(),sc=document.createElement("script");
+    const done=()=>{delete window[cb];sc.remove();clearTimeout(tm)};
+    const tm=setTimeout(()=>{done();ng(new Error("timeout"))},8000);
+    window[cb]=r=>{done();ok(r)};
+    sc.onerror=()=>{done();ng(new Error("load"))};
+    sc.src="https://zipcloud.ibsnet.co.jp/api/search?zipcode="+d+"&callback="+cb;
+    document.head.append(sc);
+  });
+}
+let lastZip="";
+function useZipResult(x){
+  const a=String(x.address1||"")+String(x.address2||"")+String(x.address3||"");
+  $("fAddr").value=a;$("zipCands").innerHTML="";$("zipMsg").textContent="住所を入れました。番地を続けて入れてください";
+  const i=$("fAddr");i.focus();i.setSelectionRange(a.length,a.length);
+  searchAddr();
+}
+async function onZip(){
+  const d=zipDigits($("fZip").value);
+  if(d.length<7){$("zipMsg").textContent="7桁入れると住所が自動で入ります";lastZip="";return}
+  if(d===lastZip)return;lastZip=d;
+  $("fZip").value=fmtZip(d);$("zipMsg").textContent="住所を探しています…";$("zipCands").innerHTML="";
+  try{
+    const r=await zipLookup(d);
+    const list=Array.isArray(r?.results)?r.results:[];
+    if(!list.length){$("zipMsg").textContent="この郵便番号は見つかりませんでした";return}
+    if(list.length===1){useZipResult(list[0]);return}
+    $("zipMsg").textContent="候補から選んでください";
+    list.forEach(x=>{const b=document.createElement("button");b.type="button";b.textContent=String(x.address1||"")+String(x.address2||"")+String(x.address3||"");b.onclick=()=>useZipResult(x);$("zipCands").append(b)});
+  }catch(e){$("zipMsg").textContent="住所を取得できませんでした。住所を直接入れてください";lastZip=""}
+}
+$("fZip").addEventListener("input",onZip);
+
+/* 住所検索：国土地理院 → 見つからなければ OpenStreetMap */
+async function geocode(q){
+  let out=[];
+  try{
+    const r=await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q));
+    const d=await r.json();
+    out=(Array.isArray(d)?d:[]).slice(0,6).map(f=>({label:String(f.properties?.title||q),lat:+f.geometry.coordinates[1],lng:+f.geometry.coordinates[0]})).filter(c=>isFinite(c.lat)&&isFinite(c.lng));
+  }catch(e){}
+  if(!out.length){
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&countrycodes=jp&accept-language=ja&limit=5&q="+encodeURIComponent(q));
+    const d=await r.json();
+    out=(Array.isArray(d)?d:[]).map(x=>({label:String(x.display_name||q),lat:+x.lat,lng:+x.lon})).filter(c=>isFinite(c.lat)&&isFinite(c.lng));
+  }
+  return out;
+}
+function chooseCand(c){formLL={lat:c.lat,lng:c.lng};formLabel=c.label;$("cands").innerHTML="";updLoc()}
+async function searchAddr(){
+  const q=$("fAddr").value.trim();
+  if(!q){toast("住所を入れてください");return}
+  const box=$("cands");box.innerHTML="<p>検索中…</p>";
+  try{
+    const r=await geocode(q);
+    box.innerHTML="";
+    if(!r.length){box.innerHTML="<p>見つかりませんでした。番地を省いて試すか、「地図で選ぶ」を使ってください。</p>";return}
+    if(r.length===1){chooseCand(r[0]);return}
+    const p=document.createElement("p");p.textContent="候補から選んでください";box.append(p);
+    r.forEach(c=>{const b=document.createElement("button");b.type="button";b.textContent=c.label;b.onclick=()=>chooseCand(c);box.append(b)});
+  }catch(e){box.innerHTML="<p>検索できませんでした。インターネット接続を確認するか、「地図で選ぶ」を使ってください。</p>"}
+}
+$("fSearch").onclick=searchAddr;
+$("fAddr").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();searchAddr()}});
+
+/* ピンをドラッグで動かす */
+function startMove(id){
+  const s=myShops.find(x=>x.id===id),m=markers[id];if(!s||!m)return;
+  map.closePopup();m.dragging.enable();toast("ピンをドラッグして、正しい場所に動かしてね",3500);
+  m.once("dragend",()=>{const ll=m.getLatLng();s.lat=ll.lat;s.lng=ll.lng;m.dragging.disable();save();render();toast("ピンの場所を保存しました")});
+}
+
+$("rate").innerHTML=[1,2,3,4,5].map(i=>`<button type="button" data-r="${i}" aria-label="${i}点">★</button>`).join("");
+const drawRate=()=>$("rate").querySelectorAll("button").forEach(b=>b.classList.toggle("on",+b.dataset.r<=rate));
+$("rate").onclick=e=>{const b=e.target.closest("button");if(b){rate=+b.dataset.r===rate?0:+b.dataset.r;drawRate()}};
+
+function openForm(s){
+  editing=s;
+  $("dlgTitle").textContent=s?"お店を編集":"お店を追加";
+  $("fName").value=s?.name||"";$("fAddr").value=s?.addr||"";$("fZip").value=s?.zip||"";lastZip=zipDigits(s?.zip||"");$("zipCands").innerHTML="";$("zipMsg").textContent="7桁入れると住所が自動で入ります";$("fGenre").value=s?.genre||(fGenre!=="all"?fGenre:"ramen");
+  $("fPrice").value=s?.price||PRICES[1];$("fDish").value=s?.dish||"";$("fMemo").value=s?.memo||"";
+  document.querySelector(`input[name=st][value=${s?.status||"went"}]`).checked=true;
+  rate=s?.rate||0;drawRate();$("fDel").style.display=s?"":"none";
+  formLL=s?{lat:s.lat,lng:s.lng}:pickLL?{lat:pickLL.lat,lng:pickLL.lng}:null;
+  formLabel=s?"今の場所（住所を検索し直すと移動します）":pickLL?"地図で選んだ場所":"";
+  $("cands").innerHTML="";updLoc();
+  $("dlg").showModal();
+}
+$("f").onsubmit=e=>{
+  e.preventDefault();
+  const d={name:$("fName").value.trim(),zip:fmtZip(zipDigits($("fZip").value)),addr:$("fAddr").value.trim(),genre:$("fGenre").value,price:$("fPrice").value,dish:$("fDish").value.trim(),memo:$("fMemo").value.trim(),
+    status:document.querySelector("input[name=st]:checked").value,rate};
+  if(!d.name)return;
+  if(!formLL){toast("場所が未設定です。住所の「検索」か「地図で選ぶ」を使ってください",3500);return}
+  let s=editing;
+  if(s)Object.assign(s,d,formLL);
+  else{s={id:"x"+Date.now().toString(36),t:Date.now(),...d,...formLL};myShops.push(s)}
+  save();$("dlg").close();render();
+  showShop(s.id);
+};
+$("fCancel").onclick=()=>$("dlg").close();
+let delArm=false;
+$("fDel").onclick=()=>{
+  if(!delArm){delArm=true;$("fDel").textContent="本当に削除？";setTimeout(()=>{delArm=false;$("fDel").textContent="削除"},3000);return}
+  delPhotos((editing.visits||[]).flatMap(v=>v.photos||[]));myShops=myShops.filter(x=>x!==editing);delArm=false;$("fDel").textContent="削除";save();$("dlg").close();render();
+};
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest?.("[data-edit],[data-move],[data-visit],[data-more]");if(!b)return;
+  if(b.dataset.more){
+    e.preventDefault();e.stopPropagation();
+    const p=b.closest(".pop"),open=p.classList.toggle("open");b.textContent=open?"閉じる":"詳しく";
+    const pp=markers[b.dataset.more]?.getPopup();if(pp){pp._updateLayout?.();pp._updatePosition?.();pp._adjustPan?.()}return;
+  }
+  if(viewMode)return;
+  e.preventDefault();e.stopPropagation();
+  if(b.dataset.visit){map.closePopup();openVisits(b.dataset.visit)}
+  else if(b.dataset.edit){map.closePopup();openForm(myShops.find(s=>s.id===b.dataset.edit))}
+  else startMove(b.dataset.move);
+},true);
+$("list").onclick=e=>{const li=e.target.closest("li[data-id]");if(li)showShop(li.dataset.id)};
+$("chips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;fGenre=b.dataset.g;document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===b));render()};
+["q","status","sort"].forEach(id=>$(id).addEventListener("input",render));
+
+$("locate").onclick=()=>{
+  if(!navigator.geolocation)return toast("現在地を使えません");
+  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.flyTo(ll,16);L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f7de8",fillOpacity:1}).addTo(map)},()=>toast("現在地を取得できませんでした"));
+};
+
+/* ---------- 食べた記録（年月のみ） ---------- */
+{
+  const y0=new Date().getFullYear();
+  $("vYear").innerHTML=Array.from({length:30},(_,i)=>`<option value="${y0-i}">${y0-i}年</option>`).join("");
+  $("vMonth").innerHTML=Array.from({length:12},(_,i)=>`<option value="${String(i+1).padStart(2,"0")}">${i+1}月</option>`).join("");
+}
+let vShop=null,vEdit=-1,vPhotos=[];   // vPhotos: [{id?, blob?, url}]
+function foodRow(v=""){
+  const d=document.createElement("div");d.className="vfrow";
+  d.innerHTML='<input class="vf" maxlength="80" placeholder="料理名（例：味玉らーめん）" aria-label="料理名"><button type="button" aria-label="この行を消す">✕</button>';
+  d.querySelector("input").value=v;
+  d.querySelector("button").onclick=()=>{if($("vFoods").children.length>1)d.remove();else d.querySelector("input").value=""};
+  d.querySelector("input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();const r=foodRow();d.after(r);r.querySelector("input").focus()}});
+  return d;
+}
+function setFoods(list){$("vFoods").innerHTML="";(list.length?list:[""]).forEach(f=>$("vFoods").append(foodRow(f)))}
+function drawThumbs(){
+  const box=$("vThumbs");box.innerHTML="";
+  vPhotos.forEach((p,i)=>{
+    const b=document.createElement("div");b.className="th";
+    const im=document.createElement("img");im.alt="写真";im.src=p.url||"";b.append(im);
+    im.onclick=()=>showPhoto(p.url);
+    const x=document.createElement("button");x.type="button";x.className="x";x.textContent="✕";x.setAttribute("aria-label","写真を外す");
+    x.onclick=()=>{vPhotos.splice(i,1);drawThumbs()};b.append(x);box.append(b);
+  });
+}
+function resetVisitForm(){
+  vEdit=-1;vPhotos=[];setFoods([]);drawThumbs();
+  const n=new Date();$("vYear").value=String(n.getFullYear());$("vMonth").value=String(n.getMonth()+1).padStart(2,"0");
+  $("vAdd").textContent="記録する";$("vCancelEdit").hidden=true;
+}
+function openVisits(id){
+  vShop=myShops.find(x=>x.id===id);if(!vShop)return;
+  if(!Array.isArray(vShop.visits))vShop.visits=[];
+  $("vTitle").textContent=vShop.name+" の食べた記録";
+  resetVisitForm();drawVisits();$("visitDlg").showModal();
+  setTimeout(()=>$("vFoods").querySelector("input")?.focus(),50);
+}
+function drawVisits(){
+  const vs=vShop.visits,ul=$("vList");ul.innerHTML="";
+  if(!vs.length){ul.innerHTML='<li class="none">まだ記録がありません。上から追加してください。</li>';return}
+  vs.forEach((v,i)=>{
+    const li=document.createElement("li");
+    li.innerHTML=`<span class="ym">${ymText(v.ym)}</span><span class="fd">${esc((v.foods||[]).join("、"))}</span><button type="button" class="vb" data-ve="${i}">編集</button><button type="button" class="vb" data-vi="${i}">削除</button>`;
+    if(v.photos?.length){
+      const t=document.createElement("div");t.className="thumbs";
+      v.photos.forEach(async pid=>{const b=document.createElement("button");b.type="button";b.className="th";b.setAttribute("aria-label","写真を大きく見る");t.append(b);
+        const u=await photoUrl(pid);if(u){const im=document.createElement("img");im.alt="写真";im.src=u;b.append(im);b.onclick=()=>showPhoto(u)}});
+      li.append(t);
+    }
+    ul.append(li);
+  });
+}
+function showPhoto(u){if(!u)return;$("photoBig").src=u;$("photoDlg").showModal()}
+$("photoClose").onclick=()=>$("photoDlg").close();
+$("vMore").onclick=()=>{const r=foodRow();$("vFoods").append(r);r.querySelector("input").focus()};
+$("vFile").onchange=async e=>{
+  const files=[...e.target.files];e.target.value="";
+  for(const f of files){
+    try{const blob=await shrink(f);if(blob){vPhotos.push({blob,url:URL.createObjectURL(blob)});drawThumbs()}}
+    catch(err){toast("読み込めない写真がありました")}
+  }
+};
+async function addVisit(){
+  const foods=[...$("vFoods").querySelectorAll("input")].map(i=>i.value.trim()).filter(Boolean);
+  if(!foods.length&&!vPhotos.length){toast("料理名か写真を入れてください");return}
+  $("vAdd").disabled=true;
+  try{
+    const ids=[];
+    for(const p of vPhotos){
+      if(p.id){ids.push(p.id);continue}
+      const id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      await PDB.put(id,p.blob);urlCache[id]=p.url;ids.push(id);
+    }
+    const v={ym:$("vYear").value+"-"+$("vMonth").value,foods,photos:ids};
+    if(vEdit>=0){
+      const old=vShop.visits[vEdit];delPhotos((old.photos||[]).filter(id=>!ids.includes(id)));
+      vShop.visits[vEdit]=v;toast("記録を更新しました");
+    }else{vShop.visits.push(v);toast("記録しました")}
+    vShop.visits.sort((a,b)=>b.ym.localeCompare(a.ym));
+    if(vShop.status==="want")vShop.status="went";
+    save();resetVisitForm();drawVisits();render();
+  }catch(err){toast("写真を保存できませんでした",3500)}
+  finally{$("vAdd").disabled=false}
+}
+$("vAdd").onclick=addVisit;
+$("vCancelEdit").onclick=resetVisitForm;
+$("vList").onclick=async e=>{
+  const eb=e.target.closest("button[data-ve]");
+  if(eb){
+    const v=vShop.visits[+eb.dataset.ve];vEdit=+eb.dataset.ve;
+    const[y,m]=v.ym.split("-");$("vYear").value=y;$("vMonth").value=m;setFoods(v.foods||[]);
+    vPhotos=[];for(const id of v.photos||[])vPhotos.push({id,url:await photoUrl(id)});drawThumbs();
+    $("vAdd").textContent="この内容で更新する";$("vCancelEdit").hidden=false;$("visitDlg").querySelector(".dbody").scrollTop=0;
+    return;
+  }
+  const b=e.target.closest("button[data-vi]");if(!b)return;
+  if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="本当に？";setTimeout(()=>{b.classList.remove("arm");b.textContent="削除"},3000);return}
+  const [old]=vShop.visits.splice(+b.dataset.vi,1);delPhotos(old.photos||[]);
+  if(vEdit>=0)resetVisitForm();
+  save();drawVisits();render();
+};
+$("vClose").onclick=()=>{$("visitDlg").close();const id=vShop?.id;setTimeout(()=>{if(markers[id]?._map)markers[id].openPopup()},50)};
+
+/* ---------- バックアップ ---------- */
+const blobToData=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b)});
+$("exp").onclick=async()=>{
+  toast("バックアップを作っています…");
+  const photos={};
+  for(const id of myShops.flatMap(s=>(s.visits||[]).flatMap(v=>v.photos||[]))){try{const b=await PDB.get(id);if(b)photos[id]=await blobToData(b)}catch(e){}}
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"tt-map",version:2,shops:myShops,photos})],{type:"application/json"}));
+  a.download="tt-map-backup.json";a.click();
+  toast(`バックアップを保存しました（写真${Object.keys(photos).length}枚を含む）`,3500);
+};
+$("imp").onclick=()=>$("impFile").click();
+let pending=null;
+const shopKey=x=>x.name+"|"+(+x.lat).toFixed(4)+"|"+(+x.lng).toFixed(4);
+const visitKey=v=>v.ym+"|"+(v.foods||[]).join("、");
+function findSame(x){return myShops.find(m=>m.id===x.id&&m.name===x.name)||myShops.find(m=>shopKey(m)===shopKey(x))}
+function mergePlan(list){
+  let shops=0,visits=0;
+  list.forEach(x=>{
+    const m=findSame(x);
+    if(!m){shops++;return}
+    const have=new Set((m.visits||[]).map(visitKey));
+    visits+=(x.visits||[]).filter(v=>!have.has(visitKey(v))).length;
+  });
+  return{shops,visits};
+}
+$("impFile").onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    const list=Array.isArray(d)?d:Array.isArray(d?.shops)?d.shops:null;
+    if(!list)throw 0;
+    const clean=list.filter(x=>x&&x.name&&isFinite(x.lat)&&isFinite(x.lng));
+    clean.forEach(x=>{if(!G[x.genre])x.genre="other"});migrate(clean);
+    pending={list:clean,photos:d.photos||{}};
+    const pl=mergePlan(clean);
+    $("rsInfo").textContent=`このファイルには${clean.length}件のお店が入っています。\n合体すると、新しいお店${pl.shops}件と、新しい食べた記録${pl.visits}件が追加されます。今あるお店と記録はそのまま残ります。`;
+    $("rsInfo").style.whiteSpace="pre-line";
+    $("rsReplace").textContent="まるごと入れ替える";$("rsReplace").dataset.arm="";
+    $("restoreDlg").showModal();
+  }catch(err){toast("ファイルを読み込めませんでした")}
+  e.target.value="";
+};
+async function putPhotos(ids){
+  let n=0;
+  for(const id of ids){const data=pending.photos[id];if(!data)continue;try{await PDB.put(id,await (await fetch(data)).blob());n++}catch(err){}}
+  return n;
+}
+$("rsMerge").onclick=async()=>{
+  if(!pending)return;
+  let addS=0,addV=0;const newPhotos=[];
+  for(const x of pending.list){
+    const m=findSame(x);
+    if(!m){
+      const c=JSON.parse(JSON.stringify(x));
+      if(myShops.some(y=>y.id===c.id))c.id="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      myShops.push(c);addS++;(c.visits||[]).forEach(v=>newPhotos.push(...(v.photos||[])));continue;
+    }
+    if(!Array.isArray(m.visits))m.visits=[];
+    const have=new Set(m.visits.map(visitKey));
+    for(const v of x.visits||[]){if(!have.has(visitKey(v))){m.visits.push(JSON.parse(JSON.stringify(v)));addV++;newPhotos.push(...(v.photos||[]))}}
+    m.visits.sort((a,b)=>b.ym.localeCompare(a.ym));
+    for(const k of["addr","zip","dish","memo"])if(!m[k]&&x[k])m[k]=x[k];
+    if(!m.rate&&x.rate)m.rate=x.rate;
+    if(m.visits.length&&m.status==="want")m.status="went";
+  }
+  const n=await putPhotos(newPhotos);
+  save();render();fit();$("restoreDlg").close();pending=null;
+  toast(`合体しました：お店${addS}件・記録${addV}件・写真${n}枚を追加`,4000);
+};
+$("rsReplace").onclick=async()=>{
+  if(!pending)return;
+  const b=$("rsReplace");
+  if(!b.dataset.arm){b.dataset.arm="1";b.textContent="今のお店が全部消えます。もう一度押すと実行";return}
+  const n=await putPhotos(Object.keys(pending.photos));
+  myShops=pending.list;save();render();fit();$("restoreDlg").close();pending=null;
+  toast(`${myShops.length}件のお店と写真${n}枚に入れ替えました`,4000);
+};
+$("rsCancel").onclick=()=>{$("restoreDlg").close();pending=null};
+
+/* ---------- 共有ダイアログ ---------- */
+try{$("shareName").value=localStorage.getItem(NAMEKEY)||""}catch(e){}
+let shareLink="";
+async function makeLink(){
+  const name=$("shareName").value.trim();
+  try{localStorage.setItem(NAMEKEY,name)}catch(e){}
+  const list=myShops.filter(s=>$("shareWant").checked||s.status!=="want");
+  shareLink=baseUrl()+"#m="+await encodeShare(list,name,$("shareMemo").checked);
+  $("shareUrl").value=shareLink;
+  $("shareInfo").textContent=`${list.length}件のお店・リンクの長さ ${shareLink.length}文字`+(shareLink.length>6000?"（長いので、送れないアプリがあるかもしれません）":"");
+}
+$("shareBtn").onclick=async()=>{if(location.protocol==="file:")toast("共有リンクは、ネットに公開したアプリから作ると友達が開けます",4000);$("shareDlg").showModal();await makeLink()};
+["shareName","shareMemo","shareWant"].forEach(id=>$(id).addEventListener("input",makeLink));
+$("shareClose").onclick=()=>$("shareDlg").close();
+$("shareCopy").onclick=async()=>{try{await navigator.clipboard.writeText(shareLink);toast("リンクをコピーしました")}catch(e){$("shareUrl").select();toast("選択した文字をコピーしてください")}};
+$("shareSend").onclick=async()=>{
+  const name=$("shareName").value.trim();
+  if(navigator.share){try{await navigator.share({title:"TTマップ",text:(name?name+"の":"")+"おすすめのお店マップ（TTマップ）",url:shareLink})}catch(e){}}
+  else $("shareCopy").click();
+};
+
+/* ---------- 閲覧モード ---------- */
+$("myBtn").onclick=()=>{history.replaceState(null,"",baseUrl());start()};
+$("importBtn").onclick=()=>{
+  const have=new Set(myShops.map(s=>s.name+"|"+s.lat.toFixed(4)+"|"+s.lng.toFixed(4)));
+  const add=viewShops.filter(s=>!have.has(s.name+"|"+s.lat.toFixed(4)+"|"+s.lng.toFixed(4))).map((s,i)=>({...s,id:"i"+Date.now().toString(36)+i,status:"want",rate:0,visits:[],t:Date.now()+i,memo:(viewName?viewName+"のおすすめ。":"")+s.memo}));
+  myShops.push(...add);save();toast(`${add.length}件を「行きたい」として取り込みました`);
+};
+
+async function start(){
+  const m=location.hash.match(/^#m=([A-Za-z0-9_-]+)$/);
+  viewMode=false;
+  if(m){
+    try{const d=await decodeShare(m[1]);viewMode=true;viewShops=d.shops;viewName=d.name}
+    catch(e){toast("共有リンクを読み取れませんでした",3500)}
+  }
+  document.body.classList.toggle("view",viewMode);
+  setPick(false);
+  const t=viewMode?(viewName?`${viewName}のTTマップ`:"TTマップ（共有）"):"TTマップ";
+  $("title").textContent=t;document.title=t;
+  $("viewText").textContent=`閲覧専用・${viewShops.length}件のお店`;
+  render();fit();
+}
+addEventListener("hashchange",start);
+addEventListener("load",()=>{map.invalidateSize();fit()});
+start();
+}
+</script>
+</body>
+</html>
